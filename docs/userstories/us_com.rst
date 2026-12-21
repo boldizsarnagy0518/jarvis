@@ -207,3 +207,18 @@ Actor Communication User Stories
    * AC-3: When a chat is created for an Actor, the Actor knows who it is and
      where its memory is before it handles anything else (``US_ACTOR_ACTORS``
      AC-7).
+
+.. story:: Workspace Model Requests for Actors
+   :id: US_COM_ACTORMODEL
+   :status: implemented
+   :tracked_by: MOD_MESSAGING
+   :priority: optional
+
+   **As a** Jarvis User,
+   **I want** to select a model for an Actor within the current workspace,
+   **so that** I can use different models without editing shared agent files.
+
+   **Acceptance Criteria:**
+
+   * AC-1: I can set independent requests for a root Actor and its worktree peers.
+   * AC-2: Clearing a request restores normal selection on later queued messages.

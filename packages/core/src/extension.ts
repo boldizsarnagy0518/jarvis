@@ -40,7 +40,7 @@ import { createActorHandler } from './engine/actors/actorRuntime';
 import { registerJarvisYamlSchemaContributor } from './engine/core/yamlSchemaContributor';
 import { AhpClient, userDataDirFromGlobalStorage, desktopUserDataDir } from './engine/ahp';
 import { sessionListFingerprint } from './engine/ahp/sessionState';
-import type { ActorChatRequest } from './engine/ahp/messagePath';
+import { actorModelOverride, type ActorChatRequest } from './engine/ahp/messagePath';
 import { createActorMessageTools } from './engine/sessions/actorMessageTools';
 import { createAnnouncer } from './engine/sessions/actorAnnouncements';
 import { openActorChat } from './engine/sessions/openActorChat';
@@ -377,6 +377,10 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
                     workingFolder: workingFolderOf(a),
                 })),
                 deliveryMode: () => vscode.workspace.getConfiguration('jarvis').get<'queued' | 'steering'>('messages.deliveryMode', 'queued'),
+                modelOverride: address => {
+                    const settings = vscode.workspace.getConfiguration('jarvis.actors', vscode.workspace.workspaceFolders?.[0]?.uri);
+                    return actorModelOverride(address, settings.inspect('modelOverrides'));
+                },
                 sessionConfig: () => {
                     const cfg = vscode.workspace.getConfiguration('jarvis.actors');
                     return {

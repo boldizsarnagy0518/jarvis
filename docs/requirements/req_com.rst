@@ -554,3 +554,22 @@ Actor Communication Requirements
      without an agent and SHALL log one warning that names the Actor. The
      update of an automation SHALL leave ``message`` unchanged.
 
+
+.. req:: Actor Model Overrides
+   :id: REQ_COM_ACTORMODEL
+   :status: implemented
+   :priority: optional
+   :implements: US_COM_ACTORMODEL
+   :links: REQ_COM_CHATNAME; REQ_CFG_GROUPS
+
+   **Description:**
+   Jarvis SHALL accept a workspace map of canonical Actor addresses to
+   requested Agent Host model IDs, empty by default.
+
+   **Acceptance Criteria:**
+
+   * AC-1: Match the exact address only. Explicit first-folder entries override
+     workspace entries. Ignore global settings, blank IDs and invalid values.
+   * AC-2: Request the chosen ID on creation, startup and queued Actor messages,
+     including deliveries to existing chats. Leave steering and manual prompts
+     alone. No override SHALL change agent files or imply measured model use.

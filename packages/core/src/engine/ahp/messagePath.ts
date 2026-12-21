@@ -1,5 +1,5 @@
-// Implementation: SPEC_COM_TOOLS, SPEC_COM_INJECT, SPEC_COM_BINDING, SPEC_COM_INBOX (announcement)
-// Requirements: REQ_COM_CAPABILITY, REQ_COM_NOTIFY, REQ_COM_INJECT, REQ_COM_CHATNAME
+// Implementation: SPEC_COM_ACTORMODEL, SPEC_COM_TOOLS, SPEC_COM_INJECT, SPEC_COM_BINDING, SPEC_COM_INBOX (announcement)
+// Requirements: REQ_COM_ACTORMODEL, REQ_COM_CAPABILITY, REQ_COM_NOTIFY, REQ_COM_INJECT, REQ_COM_CHATNAME
 // No `vscode` import: this folder must stay movable into a process of its own.
 //
 // The message path of the Jarvis AHP client: find or create the chat of an Actor, write fixed texts into
@@ -49,6 +49,8 @@ export interface MessagePathOptions {
     deliveryMode?: () => 'queued' | 'steering';
     /** Read live so a setting switched on later applies at the next open or delivery (SPEC_COM_SESSIONCONFIG). */
     sessionConfig?: () => { autoApprove?: boolean; sandboxOff?: boolean };
+    /** Read live for session creation and queued messages only (SPEC_COM_ACTORMODEL). */
+    modelOverride?: (address: string) => string | undefined;
     /** Formats a sender for the receiving Actor's canonical address. */
     formatSender?: (sender: string, receiverAddress: string) => string;
     /** Consumes inbox IDs after the host starts the matching queued turn or accepts steering. */
@@ -85,6 +87,19 @@ export interface ActorChatRequest {
     /** Working folder of the Actor: the workspace for a root Actor, its worktree otherwise (SPEC_ACTOR_WORKTREE). */
     workingFolder: string;
     startupText: string;
+}
+
+/** SPEC_COM_ACTORMODEL: only explicit workspace values for this canonical address. */
+export function actorModelOverride(
+    address: string,
+    settings?: { workspaceValue?: unknown; workspaceFolderValue?: unknown },
+): string | undefined {
+    for (const map of [settings?.workspaceFolderValue, settings?.workspaceValue]) {
+        if (!map || typeof map !== 'object' || Array.isArray(map) || !Object.hasOwn(map, address)) { continue; }
+        const value = (map as Record<string, unknown>)[address];
+        return typeof value === 'string' ? value.trim() || undefined : undefined;
+    }
+    return undefined;
 }
 
 export interface ActorChatSummary { session: string; title: string; modifiedAt: number; folders: string[]; archived: boolean }
@@ -396,6 +411,19 @@ export class MessagePath {
         }
     }
 
+    private requestedModel(address: string) {
+        const id = this.options.modelOverride?.(address);
+        return id ? { model: { id } } : {};
+    }
+
+    private pendingMessage(text: string, agent: string | undefined, kind: 'queued' | 'steering', req: ActorChatRequest) {
+        return {
+            text, origin: { kind: 'user' },
+            ...(agent ? { agent: { uri: agent } } : {}),
+            ...(kind === 'queued' ? this.requestedModel(req.address) : {}),
+        };
+    }
+
     /** SPEC_COM_BINDING, Creating the chat: session, start-up instruction, then the name. */
     private async createChat(req: ActorChatRequest): Promise<string> {
         const link = this.need();
@@ -404,6 +432,7 @@ export class MessagePath {
             channel: session,
             provider: this.options.provider ?? 'copilotcli',
             workingDirectories: [fileUri(req.workingFolder)],
+            ...this.requestedModel(req.address),
             config: { isolation: 'folder', ...this.wantedSessionConfig() },
             activeClient: this.activeClient(),
         });
@@ -414,7 +443,7 @@ export class MessagePath {
         this.log('info', `created the chat of Actor "${req.name}": ${session}`);
 
         const agent = await this.findAgent(session, req.name, this.options.agentWaitCreateMs ?? 8000);
-        await this.queue(session, req.startupText, agent, req.name, 'queued');
+        await this.queue(session, req.startupText, agent, req, 'queued');
         await this.send(session, { type: 'session/titleChanged', title: req.name });
         const t = this.tracked.get(session);
         if (t) { t.title = req.name; }
@@ -444,7 +473,7 @@ export class MessagePath {
         const text = formatDeliveryBatch(batchMessages, sender => this.options.formatSender?.(sender, req.address) ?? sender);
         if (kind === 'steering') {
             const batchId = `jarvis:${randomUUID()}`;
-            await this.queueMessages(chatChannel, text, agent, req.name, 'steering', batchId, true);
+            await this.queueMessages(chatChannel, text, agent, req, 'steering', batchId, true);
             this.consumeBatch(batchMessages.map(message => message.id));
             return { ...chat, batchId, messageIds: batchMessages.map(message => message.id) };
         }
@@ -491,7 +520,7 @@ export class MessagePath {
                 chatChannel,
                 formatDeliveryBatch(selected, sender => this.options.formatSender?.(sender, req.address) ?? sender),
                 agent,
-                req.name,
+                req,
                 'queued',
                 batchId,
                 true,
@@ -527,7 +556,7 @@ export class MessagePath {
             return chat;
         }
         const agent = await this.findAgent(chat.session, req.name, this.options.agentWaitExistingMs ?? 3000);
-        const id = await this.queue(chat.session, text, agent, req.name, this.options.deliveryMode?.() ?? 'queued');
+        const id = await this.queue(chat.session, text, agent, req, this.options.deliveryMode?.() ?? 'queued');
         const retained = this.announcedIds.get(chatChannel) ?? new Set<string>();
         retained.add(id);
         this.announcedIds.set(chatChannel, retained);
@@ -545,12 +574,12 @@ export class MessagePath {
         session: string,
         text: string,
         agent: string | undefined,
-        actorName: string,
+        req: ActorChatRequest,
         kind: 'queued' | 'steering',
     ): Promise<string> {
         const chat = await this.defaultChat(session);
         if (!agent) {
-            this.log('warn', `the Agent Host lists no agent for Actor "${actorName}"; the text goes to ${session} without an agent. The agent file needs a description in its front matter.`);
+            this.log('warn', `the Agent Host lists no agent for Actor "${req.name}"; the text goes to ${session} without an agent. The agent file needs a description in its front matter.`);
         }
 
         const id = `jarvis:${randomUUID()}`;
@@ -559,7 +588,7 @@ export class MessagePath {
             type: 'chat/pendingMessageSet',
             kind,
             id,
-            message: { text, origin: { kind: 'user' }, ...(agent ? { agent: { uri: agent } } : {}) },
+            message: this.pendingMessage(text, agent, kind, req),
         });
         return id;
     }
@@ -568,7 +597,7 @@ export class MessagePath {
         chat: string,
         text: string,
         agent: string | undefined,
-        actorName: string,
+        req: ActorChatRequest,
         kind: 'queued' | 'steering',
         id: string,
         requireAccepted = false,
@@ -578,13 +607,13 @@ export class MessagePath {
     ): Promise<void> {
         this.jarvisQueuedIds.add(id);
         if (!agent) {
-            this.log('warn', `the Agent Host lists no agent for Actor "${actorName}"; the text goes to ${chat} without an agent. The agent file needs a description in its front matter.`);
+            this.log('warn', `the Agent Host lists no agent for Actor "${req.name}"; the text goes to ${chat} without an agent. The agent file needs a description in its front matter.`);
         }
         const action = {
             type: 'chat/pendingMessageSet',
             kind,
             id,
-            message: { text, origin: { kind: 'user' }, ...(agent ? { agent: { uri: agent } } : {}) },
+            message: this.pendingMessage(text, agent, kind, req),
         };
         if (!requireAccepted) { await this.send(chat, action); return; }
         const seq = this.link!.dispatch(chat, action);

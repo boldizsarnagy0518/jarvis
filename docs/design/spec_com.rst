@@ -1396,3 +1396,17 @@ confirm** are assumptions that no run has checked yet.
      rejected, ``list()`` returns ``[]`` without error and ``schedule()`` /
      ``remove()`` reject with a clear error message.
 
+
+.. spec:: Actor Model Requests on the Message Path
+   :id: SPEC_COM_ACTORMODEL
+   :status: implemented
+   :details: REQ_COM_ACTORMODEL
+
+   **Description:**
+   The message path reads workspace and first folder values of
+   ``jarvis.actors.modelOverrides`` through a live callback. Look up only own
+   keys using the Actor's canonical address. For a trimmed, nonempty ID,
+   include ``model: { id }`` in ``createSession``
+   and on the message of queued ``chat/pendingMessageSet`` actions, including
+   batch updates. Omit the field for steering or absent IDs. The provider
+   decides which model runs. Opening an existing session changes no model.

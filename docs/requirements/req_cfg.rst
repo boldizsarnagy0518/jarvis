@@ -223,7 +223,8 @@ Configuration Requirements
      ``jarvis.actor.provision.kernel``, ``jarvis.actor.provision.memory``,
      ``jarvis.actor.provision.authoring``, ``jarvis.actor.provision.resources``,
      ``jarvis.actor.provision.buildingActorSkills``,
-     ``jarvis.provisioning.assets``, ``jarvis.actors.autoApprove`` and
+     ``jarvis.provisioning.assets``, ``jarvis.actors.modelOverrides``
+     (``REQ_COM_ACTORMODEL``), ``jarvis.actors.autoApprove`` and
      ``jarvis.actors.sandboxOff`` (``REQ_COM_SESSIONCONFIG`` AC-1). (``jarvis.actor.autoProvision`` is omitted
      from ``contributes.configuration`` per ``REQ_MOD_SKILL_OPTOUT`` AC-9 and
      honoured only at runtime when explicitly present in ``settings.json``.)

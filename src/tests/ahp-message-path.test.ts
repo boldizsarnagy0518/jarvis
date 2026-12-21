@@ -9,7 +9,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { AhpClient, NotConnectedError, announcementText, type AhpToolSpec, type ToolCallContext } from '../../packages/core/src/engine/ahp';
-import { MessagePath, formatDeliveryBatch, type DeliveryMessage } from '../../packages/core/src/engine/ahp/messagePath';
+import { actorModelOverride, MessagePath, formatDeliveryBatch, type DeliveryMessage } from '../../packages/core/src/engine/ahp/messagePath';
 import { fileUri, folderKey, sessionHasFolder } from '../../packages/core/src/engine/ahp/protocol';
 import { registryEntriesDir } from '../../packages/core/src/engine/ahp/registry';
 import { appendMessage, consumeMessages, markNotified, readQueue } from '../../packages/core/src/engine/sessions/messageQueue';
@@ -244,6 +244,7 @@ async function connected(host: RichHost, over: {
     agentWaitExistingMs?: number;
     ackTimeoutMs?: number;
     deliveryMode?: () => 'queued' | 'steering';
+    modelOverride?: (address: string) => string | undefined;
     sessionConfig?: () => { autoApprove?: boolean; sandboxOff?: boolean };
     formatSender?: (sender: string, receiverAddress: string) => string;
     onBatchConsumed?: (ids: string[]) => void;
@@ -264,6 +265,7 @@ async function connected(host: RichHost, over: {
             agentWaitExistingMs: over.agentWaitExistingMs ?? 100,
             ackTimeoutMs: over.ackTimeoutMs ?? 500,
             deliveryMode: over.deliveryMode,
+            modelOverride: over.modelOverride,
             sessionConfig: over.sessionConfig,
             formatSender: over.formatSender,
             onBatchConsumed: over.onBatchConsumed,
@@ -1452,5 +1454,55 @@ describe('module boundary of the message path', () => {
             path.resolve(__dirname, '../../packages/core/src/engine/sessions/actorAnnouncements.ts'),
         ].filter(f => f.endsWith('.ts'));
         for (const f of files) { expect(fs.readFileSync(f, 'utf8'), f).not.toMatch(/from 'vscode'|require\('vscode'\)/); }
+    });
+});
+
+describe('SPEC_COM_ACTORMODEL: workspace model requests', () => {
+    it('matches exact addresses, with folder preference and no user or inherited defaults', () => {
+        const settings = {
+            globalValue: { Other: 'global' },
+            workspaceValue: { Scout: 'base', 'Scout@lab': 'lab', Broken: 42, Blank: '  ' },
+            workspaceFolderValue: { 'Scout@lab': ' local ' },
+        };
+        expect(actorModelOverride('Scout@lab', settings)).toBe('local');
+        expect(actorModelOverride('Scout', settings)).toBe('base');
+        for (const address of ['Scout@other', 'Other', 'Broken', 'Blank', 'constructor']) {
+            expect(actorModelOverride(address, settings)).toBeUndefined();
+        }
+        expect(actorModelOverride('Scout', undefined)).toBeUndefined();
+        expect(actorModelOverride('Scout', { workspaceValue: ['bad'] })).toBeUndefined();
+    });
+
+    it('requests the model at creation and on queued turns, and picks up changes on an existing chat', async () => {
+        const host = await new RichHost().start();
+        let model: string | undefined = 'first';
+        const { client } = await connected(host, { modelOverride: address => address === 'Scout@lab' ? model : undefined });
+        const req = REQ('Scout', WORKSPACE, 'Scout@lab');
+        const chat = await client.ensureActorChat(req);
+        expect(host.createParams[0].model).toEqual({ id: 'first' });
+        expect(host.ofType('chat/pendingMessageSet')[0].action.message.model).toEqual({ id: 'first' });
+        const m = { id: 'x', destination: 'Scout', sender: 'A', text: 'go', timestamp: '2026-12-10T05:00:00Z' };
+        model = 'second';
+        const sent = await client.deliverMessages(req, [m], [m]);
+        expect(sent.session).toBe(chat.session);
+        expect(host.ofType('chat/pendingMessageSet').at(-1)!.action.message.model).toEqual({ id: 'second' });
+        const next = { ...m, id: 'y' };
+        model = undefined;
+        await client.deliverMessages(req, [next], [m, next]);
+        expect(host.ofType('chat/pendingMessageSet').at(-1)!.action.message).not.toHaveProperty('model');
+        expect(host.createParams).toHaveLength(1);
+    });
+
+    it('leaves unconfigured sessions and active turns receiving steering untouched', async () => {
+        const host = await new RichHost().start();
+        let model: string | undefined;
+        const { client } = await connected(host, { deliveryMode: () => 'steering', modelOverride: () => model });
+        await client.ensureActorChat(REQ('Scout'));
+        expect(host.createParams[0]).not.toHaveProperty('model');
+        expect(host.ofType('chat/pendingMessageSet')[0].action.message).not.toHaveProperty('model');
+        const m = { id: 'x', destination: 'Scout', sender: 'A', text: 'go', timestamp: '2026-12-10T05:00:00Z' };
+        model = 'other';
+        await client.deliverMessages(REQ('Scout'), [m], [m]);
+        expect(host.ofType('chat/pendingMessageSet').at(-1)!.action.message).not.toHaveProperty('model');
     });
 });

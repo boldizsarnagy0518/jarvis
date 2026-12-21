@@ -44,6 +44,21 @@ By default, Actors in the ACTORS view are sorted alphabetically (root Actors fir
 2. **Priority + Alphabetical** (`Sort: Priority + Alphabetical — Click for Priority + Last Active`): priority-first ordering—Error, Waiting, Working, recording or other add-on marks, add-on indicators (with higher-priority indicators such as [Jarvis PIM](pim.md) follow-up flags ahead of overdue tasks, and those ahead of unread mail), and then Idle—with alphabetical order on ties.
 3. **Priority + Last Active** (`Sort: Priority + Last Active — Click for Alphabetical`): the same priority tiers, breaking ties by most recent session activity descending (and alphabetically when timestamps are equal or absent).
 
+### Workspace model overrides
+
+Set `jarvis.actors.modelOverrides` in workspace settings to request Agent Host model IDs by exact Actor address. Replace the example IDs with models available to your provider.
+
+```json
+{
+  "jarvis.actors.modelOverrides": {
+    "Scout": "model-id",
+    "Scout@lab": "another-model-id"
+  }
+}
+```
+
+The first workspace folder's entries take precedence over workspace entries. User-level entries are ignored. A root entry applies only to the root Actor. Jarvis reads the setting for new sessions, startup and queued messages. Removing a key stops future requests for that address. Existing chats keep their history. Steering an active turn and typing in a chat are unaffected. The provider decides which model runs.
+
 ### Actor Context and recent files
 
 Expanding an Actor in the ACTORS view shows its `Agent` node (when its agent file exists), its `Context` node (renamed from `Files`, listing the Actor's context folder), and—when enabled—a `Touched` node (collapsed by default) plus up to 5 of the most recent active per-day `YYYY-MM-DD` nodes directly under the Actor (today expanded, older days collapsed). When more than 5 active days exist within `jarvis.actors.recentFilesDays`, all earlier days are grouped newest-first inside a single collapsed `Older` node showing the count of older days; 5 or fewer active days show no `Older` node.
@@ -187,6 +202,7 @@ Automatic cleanup needs no setting, but covers only the first workspace folder a
 | `jarvis.actors.recentFilesShowTouched` | `true` | Show all recent files touched by an Actor under **Touched**. |
 | `jarvis.actors.recentFilesShowByDate` | `true` | Show recent Actor files grouped by local calendar day. |
 | `jarvis.actors.recentFilesHideContext` | `true` | Hide files from the Actor's own context folder in recent file nodes. |
+| `jarvis.actors.modelOverrides` | `{}` | Workspace model requests by exact Actor address (see [Workspace model overrides](#workspace-model-overrides)). |
 | `jarvis.actors.autoApprove` | `false` | When on, Jarvis sets Allow All (`autoApprove`) on the chat sessions of your Actors when it creates them and, once per connection, when it opens them or delivers a message, so they run tool calls without asking you. Off changes nothing, and switching it off does not undo sessions that already have it. |
 | `jarvis.actors.sandboxOff` | `false` | When on, Jarvis turns the sandbox off (`sandboxEnabled: off`) for the chat sessions of your Actors in the same way. Off changes nothing, and switching it off does not undo sessions that already have it. |
 | `jarvis.actor.provision.kernel` | `true` | Provision `jarvis-actor.kernel.instructions.md` (Actor Kernel behavioral rules). Unchecking removes any Jarvis-managed copy. |
