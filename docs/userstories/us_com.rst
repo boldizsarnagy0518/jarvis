@@ -36,6 +36,8 @@ Actor Communication User Stories
    * AC-9: An Actor can send the same message to several Actors in one step;
      each recipient receives its own waiting message with the same sender and
      text, and the sender learns the outcome for every recipient.
+   * AC-10: The User can tell how long messages have waited and see whether
+     delivery is paused, disconnected, queued at the host or failed.
 
 
 .. story:: Messages Name Their Sender and Fail Visibly When Misaddressed

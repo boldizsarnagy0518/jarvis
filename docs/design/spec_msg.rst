@@ -155,6 +155,12 @@ Message Queue Design Specifications
    governed by ``SPEC_MSG_AUTODELIVER_TREE``, filtered by the pending-messages
    filter below.
 
+   The provider reads timestamps and notified flags from the inbox. It keeps
+   bounded error text by message ID in memory until notification or removal.
+   A failed attempt takes precedence over queued, paused, disconnected and
+   pending states. The visible view refreshes ages once a minute while pending.
+   No diagnostic action changes the queue or retries a delivery.
+
    **Node types:**
 
    .. code-block:: typescript
@@ -174,6 +180,8 @@ Message Queue Design Specifications
         destination: string;
         sender: string;
         text: string;
+        timestamp: string;
+        notified?: boolean;
         id: string;          // filename in inbox/ (SPEC_MSG_QUEUESTORE)
       }
 

@@ -132,6 +132,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     const messageProvider = new MessageTreeProvider(
         resolveMessagesPath,
         () => actorScanner.actors.flatMap(actor => actor.address ? [actor.address] : []),
+        () => !!ahpClient?.isConnected(),
     );
 
     // Implementation: SPEC_DEV_LOGCHANNEL
@@ -491,9 +492,14 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         },
         isAutoDeliveryEnabled: actorName => !readDeliveryPaused(configPaths.getDeliveryPausedPath()).includes(actorName),
         announce: async (actorName, messages, allPending) => {
-            const actor = await resolveActorForChat(actorName);
-            const delivered = await ahpClient!.deliverMessages(actor, messages, allPending);
-            return { batchId: delivered.batchId, messageIds: delivered.messageIds };
+            try {
+                const actor = await resolveActorForChat(actorName);
+                const delivered = await ahpClient!.deliverMessages(actor, messages, allPending);
+                return { batchId: delivered.batchId, messageIds: delivered.messageIds };
+            } catch (error) {
+                messageProvider.deliveryFailed(messages.map(m => m.id), error);
+                throw error;
+            }
         },
         changed: () => messageProvider.reload(),
         log: (severity, text) => log[severity](`[MSG] ${text}`),
@@ -655,7 +661,22 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
 
     if (cfg.get<boolean>('messages.enabled', true)) {
         const messageView = vscode.window.createTreeView('jarvisMessages', { treeDataProvider: messageProvider, showCollapseAll: true });
-        context.subscriptions.push(messageView);
+        const ageTimer = setInterval(() => {
+            if (messageView.visible) { messageProvider.refreshAge(); }
+        }, 60000);
+        context.subscriptions.push(messageView, { dispose: () => clearInterval(ageTimer) },
+            messageView.onDidChangeVisibility(({ visible }) => {
+                if (visible) { messageProvider.refreshAge(); }
+            }));
+        let connected = !!ahpClient?.isConnected();
+        const stopWatching = ahpClient?.onSessionsChanged(() => {
+            const next = !!ahpClient?.isConnected();
+            if (connected !== next) {
+                connected = next;
+                messageProvider.reload();
+            }
+        });
+        if (stopWatching) { context.subscriptions.push({ dispose: stopWatching }); }
 
         if (cfg.get<boolean>('reminders.enabled', true)) {
             if (ahpClient) {

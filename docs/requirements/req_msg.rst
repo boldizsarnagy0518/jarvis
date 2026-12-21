@@ -101,6 +101,10 @@ Message Queue Requirements
    * AC-8: While the filter is active, the tree SHALL refresh automatically
      when messages arrive, are received, or are deleted, so rows appear and
      disappear without requiring a manual refresh.
+   * AC-9: Each nonempty destination SHALL show delivery status and the age
+     of the oldest valid inbox timestamp. Its tooltip SHALL include the host
+     queue count and any current delivery failure observed in this window.
+     An empty inbox SHALL make no claim about delivery.
 
 .. req:: Delete Individual Message
    :id: REQ_MSG_DELETE

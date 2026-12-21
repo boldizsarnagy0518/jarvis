@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 const state = vi.hoisted(() => ({
-    messages: [] as Array<{ id: string; destination: string; sender: string; text: string; timestamp: string }>,
+    messages: [] as Array<{ id: string; destination: string; sender: string; text: string; timestamp: string; notified?: boolean }>,
     paused: [] as string[],
 }));
 
@@ -234,5 +234,48 @@ describe('SPEC_MSG_TREEPROVIDER: message sender presentation', () => {
             title: 'Open in messages file',
             arguments: [message],
         });
+    });
+});
+
+describe('SPEC_MSG_TREEPROVIDER: inbox delivery diagnostics', () => {
+    const message = { destination: 'A@lab', id: 'm', timestamp: '2026-01-01T10:00:00Z', sender: 'B', text: 'hey' };
+    const row = (provider: MessageTreeProvider) => provider.getTreeItem(provider.getChildren()[0]);
+
+    it('shows the oldest inbox age and distinguishes paused, disconnected and host-queued work', () => {
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-01-01T10:03:00Z'));
+        try {
+            state.messages = [{ ...message, id: 'new', timestamp: '2026-01-01T10:02:30Z' }, message];
+            state.paused = [];
+            let connected = true;
+            const provider = new MessageTreeProvider(() => '/messages', () => ['A@lab'], () => connected);
+            expect(row(provider).description).toBe('Pending · 3m');
+            connected = false;
+            expect(row(provider).description).toBe('Host offline · 3m');
+            state.paused = ['A@lab'];
+            expect(row(provider).description).toBe('Paused · 3m');
+            state.paused = [];
+            state.messages = [{ ...message, notified: true }];
+            expect(row(provider).description).toBe('Queued at host · 3m');
+            state.messages.push({ ...message, id: 'next' });
+            expect(row(provider).tooltip).toContain('1 of 2 queued at host');
+        } finally { clock.mockRestore(); }
+    });
+
+    it('ties failures to pending IDs, and clears them after a retry, consumption or replacement', () => {
+        const provider = new MessageTreeProvider(() => '/messages', () => ['A@lab']);
+        state.messages = [{ ...message, timestamp: 'invalid' }];
+        state.paused = [];
+        provider.deliveryFailed(['m'], new Error('no echo'));
+        expect(row(provider).description).toBe('Delivery failed');
+        expect(row(provider).tooltip).toContain('no echo');
+        state.messages[0].notified = true;
+        expect(row(provider).description).toBe('Queued at host');
+        state.messages[0].notified = false;
+        expect(row(provider).description).toBe('Pending');
+        provider.deliveryFailed(['m'], new Error('another failure'));
+        state.messages = [{ ...message, id: 'other', timestamp: 'invalid' }];
+        expect(row(provider).description).toBe('Pending');
+        state.messages = [];
+        expect(row(provider).description).toBeUndefined();
     });
 });
