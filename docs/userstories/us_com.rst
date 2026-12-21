@@ -221,4 +221,7 @@ Actor Communication User Stories
    **Acceptance Criteria:**
 
    * AC-1: I can set independent requests for a root Actor and its worktree peers.
-   * AC-2: Clearing a request restores normal selection on later queued messages.
+   * AC-2: Clearing a request stops further requests; the chat keeps the model it
+     last used.
+   * AC-3: A model ID the Agent Host does not offer never blocks the Actor; I see
+     a warning instead.

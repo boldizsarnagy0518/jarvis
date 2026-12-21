@@ -72,6 +72,8 @@ class RichHost {
     clientIds: string[] = [];
     /** Names of the agent files the host lists in the customizations of a session; `undefined` list means none. */
     agents: { name: string; uri: string }[] = [];
+    /** The `agents` of the root state at `initialize` (providers and their models). */
+    rootAgents: unknown[] = [];
     /** Action types the host rejects. */
     reject = new Set<string>();
     /** Action types the host does not echo at all. */
@@ -163,7 +165,7 @@ class RichHost {
         const p = msg.params;
         if (msg.method === 'initialize') {
             this.clientIds.push(p.clientId);
-            result = { protocolVersion: p.protocolVersions[0], serverSeq: 1, snapshots: [{ resource: 'ahp-root://', fromSeq: 1, state: { agents: [], activeSessions: 0 } }] };
+            result = { protocolVersion: p.protocolVersions[0], serverSeq: 1, snapshots: [{ resource: 'ahp-root://', fromSeq: 1, state: { agents: this.rootAgents, activeSessions: 0 } }] };
         } else if (msg.method === 'listSessions') {
             result = { items: [...this.sessions.values()].map(s => ({ resource: s.uri, provider: 'copilotcli', title: s.title, status: s.status, modifiedAt: s.modifiedAt, workingDirectories: s.workingDirectories })) };
         } else if (msg.method === 'disposeSession') {
@@ -1473,13 +1475,14 @@ describe('SPEC_COM_ACTORMODEL: workspace model requests', () => {
         expect(actorModelOverride('Scout', { workspaceValue: ['bad'] })).toBeUndefined();
     });
 
-    it('requests the model at creation and on queued turns, and picks up changes on an existing chat', async () => {
+    it('requests the model on the queued startup and later queued turns, never in createSession, and picks up changes', async () => {
         const host = await new RichHost().start();
         let model: string | undefined = 'first';
         const { client } = await connected(host, { modelOverride: address => address === 'Scout@lab' ? model : undefined });
         const req = REQ('Scout', WORKSPACE, 'Scout@lab');
         const chat = await client.ensureActorChat(req);
-        expect(host.createParams[0].model).toEqual({ id: 'first' });
+        // CreateSessionParams of AHP has no model; the queued startup message carries it.
+        expect(host.createParams[0]).not.toHaveProperty('model');
         expect(host.ofType('chat/pendingMessageSet')[0].action.message.model).toEqual({ id: 'first' });
         const m = { id: 'x', destination: 'Scout', sender: 'A', text: 'go', timestamp: '2026-12-10T05:00:00Z' };
         model = 'second';
@@ -1504,5 +1507,43 @@ describe('SPEC_COM_ACTORMODEL: workspace model requests', () => {
         model = 'other';
         await client.deliverMessages(REQ('Scout'), [m], [m]);
         expect(host.ofType('chat/pendingMessageSet').at(-1)!.action.message).not.toHaveProperty('model');
+    });
+
+    it('leaves out a model the agent does not offer, warns once, and follows root/agentsChanged', async () => {
+        const host = await new RichHost().start();
+        host.rootAgents = [
+            { provider: 'copilotcli', displayName: 'Copilot', models: [{ id: 'known' }] },
+            { provider: 'other', displayName: 'Other', models: [{ id: 'later' }] },
+        ];
+        let model = 'later';
+        const { client, lines } = await connected(host, { modelOverride: () => model });
+        const lastMessage = () => host.ofType('chat/pendingMessageSet').at(-1)!.action.message;
+        const warnings = () => lines.filter(l => l.startsWith('warn') && l.includes('model override "later"'));
+        await client.ensureActorChat(REQ('Scout'));
+        expect(lastMessage()).not.toHaveProperty('model');
+        const m = (id: string) => ({ id, destination: 'Scout', sender: 'A', text: 'go', timestamp: '2026-12-10T05:00:00Z' });
+        await client.deliverMessages(REQ('Scout'), [m('x')], [m('x')]);
+        expect(lastMessage()).not.toHaveProperty('model');
+        expect(warnings()).toHaveLength(1);
+
+        model = 'known';
+        await client.deliverMessages(REQ('Scout'), [m('y')], [m('x'), m('y')]);
+        expect(lastMessage().model).toEqual({ id: 'known' });
+
+        model = 'later';
+        host.push('ahp-root://', { type: 'root/agentsChanged', agents: [{ provider: 'copilotcli', models: [{ id: 'known' }, { id: 'later' }] }] });
+        // A request round trip on the same socket: the action above is handled before its answer.
+        await client.readActorChatHistory('Scout', WORKSPACE);
+        await client.deliverMessages(REQ('Scout'), [m('z')], [m('x'), m('y'), m('z')]);
+        expect(lastMessage().model).toEqual({ id: 'later' });
+        expect(warnings()).toHaveLength(1);
+    });
+
+    it('lets the host decide when it lists no models for the provider', async () => {
+        const host = await new RichHost().start();
+        host.rootAgents = [{ provider: 'copilotcli', displayName: 'Copilot', models: [] }];
+        const { client } = await connected(host, { modelOverride: () => 'anything' });
+        await client.ensureActorChat(REQ('Scout'));
+        expect(host.ofType('chat/pendingMessageSet').at(-1)!.action.message.model).toEqual({ id: 'anything' });
     });
 });

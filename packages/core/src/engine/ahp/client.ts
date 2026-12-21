@@ -1,5 +1,5 @@
-// Implementation: SPEC_COM_CLIENTMODULE, SPEC_COM_AHPDISCOVERY, SPEC_COM_LOGGING, SPEC_COM_BINDING
-// Requirements: REQ_COM_CLIENT, REQ_COM_AGENTHOST, REQ_COM_LOG
+// Implementation: SPEC_COM_CLIENTMODULE, SPEC_COM_AHPDISCOVERY, SPEC_COM_LOGGING, SPEC_COM_BINDING, SPEC_COM_ACTORMODEL (model list)
+// Requirements: REQ_COM_CLIENT, REQ_COM_AGENTHOST, REQ_COM_LOG, REQ_COM_ACTORMODEL
 // No `vscode` import: this folder must stay movable into a process of its own.
 //
 // The Jarvis AHP client: finds the Agent Host of this VS Code instance, connects, records what it offers
@@ -330,6 +330,7 @@ export class AhpClient {
         const build = (root._meta as { hostBuild?: { version?: unknown; quality?: unknown } } | undefined)?.hostBuild;
         if (build) { this.log('info', `host build: version ${build.version}, quality ${build.quality}`); }
         const agents = Array.isArray(root.agents) ? root.agents as Record<string, unknown>[] : [];
+        this.path?.noteAgents(agents);
         this.log('info', `agents: ${agents.length}`);
         for (const a of agents) {
             const models = Array.isArray(a.models) ? a.models.length : 0;

@@ -160,6 +160,8 @@ interface HostAction {
         kind: string; clientId: string; chat: string; turnId?: string;
         toolCall: { toolCallId: string; toolName: string; toolInput?: unknown };
     };
+    /** `root/agentsChanged`: the full new list of agents. */
+    agents?: unknown;
 }
 interface Envelope { channel?: string; action?: HostAction; origin?: { clientId?: string; clientSeq?: number }; rejectionReason?: string }
 
@@ -184,6 +186,9 @@ export class MessagePath {
     private readonly announcedIds = new Map<string, Set<string>>();
     private readonly jarvisQueuedIds = new Set<string>();
     private readonly mismatchWarned = new Set<string>();
+    /** SPEC_COM_ACTORMODEL: model IDs each agent of the host offers, by provider; from the root state. */
+    private readonly offeredModels = new Map<string, Set<string>>();
+    private readonly modelWarned = new Set<string>();
     private readonly toolsByName: Map<string, AhpToolSpec>;
     private readonly toolCallCompleteListeners = new Set<(chat: string) => void>();
     private readonly userPromptListeners = new Set<(event: UserPromptEvent) => void>();
@@ -212,6 +217,8 @@ export class MessagePath {
         this.announcedIds.clear();
         this.subscribes.clear();
         this.publishing.clear();
+        this.offeredModels.clear();
+        this.modelWarned.clear();
         for (const [chat, batch] of this.pendingBatches) {
             batch.inFlight = undefined;
             if (batch.committedIds.length === 0) { this.pendingBatches.delete(chat); }
@@ -411,9 +418,42 @@ export class MessagePath {
         }
     }
 
+    /**
+     * SPEC_COM_ACTORMODEL: records the model IDs the agents offer, from the `agents` of the root state
+     * (at `initialize` and with each `root/agentsChanged`). The list replaces the previous one.
+     */
+    noteAgents(agents: unknown): void {
+        this.offeredModels.clear();
+        this.modelWarned.clear();
+        if (!Array.isArray(agents)) { return; }
+        for (const agent of agents as { provider?: unknown; models?: unknown }[]) {
+            if (typeof agent?.provider !== 'string' || !Array.isArray(agent.models)) { continue; }
+            const ids = (agent.models as { id?: unknown }[])
+                .map(model => model?.id)
+                .filter((id): id is string => typeof id === 'string' && id.length > 0);
+            this.offeredModels.set(agent.provider, new Set(ids));
+        }
+    }
+
+    /**
+     * SPEC_COM_ACTORMODEL: the model for a queued message of the Actor. An ID that the agent of the
+     * provider does not offer is left out, so the host does not fail the turn; without a known list
+     * of models the host decides.
+     */
     private requestedModel(address: string) {
         const id = this.options.modelOverride?.(address);
-        return id ? { model: { id } } : {};
+        if (!id) { return {}; }
+        const provider = this.options.provider ?? 'copilotcli';
+        const offered = this.offeredModels.get(provider);
+        if (offered && offered.size > 0 && !offered.has(id)) {
+            const key = `${address}\n${id}`;
+            if (!this.modelWarned.has(key)) {
+                this.modelWarned.add(key);
+                this.log('warn', `the model override "${id}" for Actor "${address}" is not offered by the ${provider} agent of the Agent Host; Jarvis sends the message without a model, so the chat keeps its model`);
+            }
+            return {};
+        }
+        return { model: { id } };
     }
 
     private pendingMessage(text: string, agent: string | undefined, kind: 'queued' | 'steering', req: ActorChatRequest) {
@@ -432,7 +472,6 @@ export class MessagePath {
             channel: session,
             provider: this.options.provider ?? 'copilotcli',
             workingDirectories: [fileUri(req.workingFolder)],
-            ...this.requestedModel(req.address),
             config: { isolation: 'folder', ...this.wantedSessionConfig() },
             activeClient: this.activeClient(),
         });
@@ -788,6 +827,10 @@ export class MessagePath {
         }
 
         const channel = env.channel ?? '';
+        if (a.type === 'root/agentsChanged') {
+            this.noteAgents(a.agents);
+            return;
+        }
         if (a.type === 'chat/toolCallComplete') {
             for (const listener of this.toolCallCompleteListeners) {
                 try { listener(channel); } catch { /* one subscriber must not block the rest */ }

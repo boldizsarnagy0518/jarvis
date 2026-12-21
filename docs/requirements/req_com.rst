@@ -570,6 +570,10 @@ Actor Communication Requirements
 
    * AC-1: Match the exact address only. Explicit first-folder entries override
      workspace entries. Ignore global settings, blank IDs and invalid values.
-   * AC-2: Request the chosen ID on creation, startup and queued Actor messages,
-     including deliveries to existing chats. Leave steering and manual prompts
-     alone. No override SHALL change agent files or imply measured model use.
+   * AC-2: Request the chosen ID on the startup message and on queued Actor
+     messages, including deliveries to existing chats. Leave steering and manual
+     prompts alone. No override SHALL change agent files or imply measured
+     model use.
+   * AC-3: When the Agent Host lists the models of the provider and the chosen
+     ID is not among them, Jarvis SHALL send the message without a model and
+     SHALL log one warning that names the Actor and the ID.

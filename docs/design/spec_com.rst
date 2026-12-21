@@ -1406,7 +1406,17 @@ confirm** are assumptions that no run has checked yet.
    The message path reads workspace and first folder values of
    ``jarvis.actors.modelOverrides`` through a live callback. Look up only own
    keys using the Actor's canonical address. For a trimmed, nonempty ID,
-   include ``model: { id }`` in ``createSession``
-   and on the message of queued ``chat/pendingMessageSet`` actions, including
-   batch updates. Omit the field for steering or absent IDs. The provider
-   decides which model runs. Opening an existing session changes no model.
+   include ``model: { id }`` on the message of queued
+   ``chat/pendingMessageSet`` actions, including the startup message of a new
+   chat and batch updates. AHP ``Message.model`` names the model a message is
+   sent with; the host switches the chat to it when the queued turn starts.
+   ``createSession`` carries no model, because ``CreateSessionParams`` of AHP
+   has none. Omit the field for steering or absent IDs.
+
+   ``MessagePath.noteAgents`` keeps the model IDs each agent offers, by
+   provider, from ``agents`` of the root state at ``initialize`` and from each
+   ``root/agentsChanged``; a detach clears them. When the agent of the session
+   provider lists models and the ID is not among them, omit the field and log
+   one warning per address and ID until the list changes; the host would
+   otherwise fail the turn. Without a list, or with an empty one, send the ID
+   and let the host decide. Opening an existing session changes no model.

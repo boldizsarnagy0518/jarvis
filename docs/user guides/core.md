@@ -57,7 +57,9 @@ Set `jarvis.actors.modelOverrides` in workspace settings to request Agent Host m
 }
 ```
 
-The first workspace folder's entries take precedence over workspace entries. User-level entries are ignored. A root entry applies only to the root Actor. Jarvis reads the setting for new sessions, startup and queued messages. Removing a key stops future requests for that address. Existing chats keep their history. Steering an active turn and typing in a chat are unaffected. The provider decides which model runs.
+The first workspace folder's entries take precedence over workspace entries. User-level entries are ignored. A root entry applies only to the root Actor. Jarvis adds the model to the startup message of a new chat and to every queued message, and the Agent Host switches the chat to that model when the turn starts. Removing a key stops future requests for that address; an existing chat keeps the model it last switched to, so reset the chat to start again from the default. Existing chats keep their history. Steering an active turn and typing in a chat are unaffected.
+
+Use the model IDs the Agent Host offers, not display names. If the host lists models and an ID is not among them, Jarvis sends the message without a model, the chat keeps its current model, and the **Jarvis** output channel shows one warning for that Actor and ID. A model pinned in the Actor's agent file (`model:` in its front matter) can still apply; the request does not change agent files.
 
 ### Actor Context and recent files
 

@@ -255,7 +255,7 @@
             "default": {},
             "scope": "resource",
             "additionalProperties": { "type": "string", "pattern": "\\S" },
-            "description": "Workspace or folder settings only. Map exact Actor addresses (name or name@worktree) to Agent Host model IDs for new chats and queued messages. The provider determines which model runs."
+            "description": "Workspace or folder settings only. Map exact Actor addresses (name or name@worktree) to Agent Host model IDs. Jarvis requests the model on the startup message and on queued messages; an ID the Agent Host does not offer is left out with a warning in the Jarvis log."
           },
           "jarvis.actors.autoApprove": {
             "type": "boolean",
