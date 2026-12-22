@@ -2,11 +2,12 @@
 // Requirements: REQ_RES_VIEW
 
 import * as vscode from 'vscode';
+import { resourceWaitCycles, type WaitEdge } from '../../engine/resources/resourceWaitCycles';
 import { ResourceStore, type ResourceHold, type ResourceWaiter } from '../../engine/resources/resourceStore';
 
 export type ResourceTreeNode =
     | { kind: 'empty'; label: string }
-    | { kind: 'resource'; name: string; description: string; holder: ResourceHold | null; queue: ResourceWaiter[] }
+    | { kind: 'resource'; name: string; description: string; holder: ResourceHold | null; queue: ResourceWaiter[]; cycle?: WaitEdge[] }
     | { kind: 'holder'; resource: string; actor: string; reason?: string; acquiredAt: string }
     | { kind: 'waiter'; resource: string; actor: string; reason?: string; queuedAt: string; position: number };
 
@@ -22,7 +23,10 @@ export class ResourceTreeProvider implements vscode.TreeDataProvider<ResourceTre
 
     getChildren(element?: ResourceTreeNode): ResourceTreeNode[] {
         if (!element) {
-            const resources = this.store.list('User').map(resource => ({
+            const snapshot = this.store.list('User');
+            const cycles = resourceWaitCycles(snapshot);
+            const resources = snapshot.map(resource => ({
+                cycle: cycles.get(resource.name),
                 kind: 'resource' as const,
                 name: resource.name,
                 description: resource.description,
@@ -63,6 +67,12 @@ export class ResourceTreeProvider implements vscode.TreeDataProvider<ResourceTre
             item.iconPath = held
                 ? new vscode.ThemeIcon('lock', new vscode.ThemeColor('charts.orange'))
                 : new vscode.ThemeIcon('unlock');
+            if (element.cycle) {
+                const path = element.cycle.map(edge => `[${edge.resource}] → ${edge.holder}`).join(' → ');
+                item.description = `Potential deadlock · ${item.description}`;
+                item.tooltip = `${element.description}\nPotential deadlock: ${element.cycle[0].waiter} → ${path}`;
+                item.iconPath = new vscode.ThemeIcon('warning', new vscode.ThemeColor('list.warningForeground'));
+            }
             return item;
         }
         const item = new vscode.TreeItem(

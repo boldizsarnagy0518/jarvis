@@ -56,8 +56,15 @@ NOT RUN, not PASS.
       **Then** each error lists ``uat-resource``, deletion names the holder and
       waiter state, and no holder or queue entry changes.
 
-   7. **When** all holders and waiters release, ``TestSender`` deletes
-      ``uat-resource``, and the User reopens Resources
+   7. **When** ``TestSender`` holds ``uat-resource``, ``TestTarget`` creates and
+      acquires ``uat-second``, and each Actor then acquires the resource of the
+      other
+      **Then** both resources show **Potential deadlock** with a warning icon and
+      a tooltip naming the closed chain, holders and queues stay unchanged, and
+      **Remove from Queue** on one waiter clears both warnings.
+
+   8. **When** all holders and waiters release, both resources are deleted
+      by an Actor, and the User reopens Resources
       **Then** the tool returns ``deleted``, the catalog file is removed, the
       Resources view shows ``No resources declared``, and the JSONL log contains
       the acquire, queued, repeated, release/promote, User-action and delete

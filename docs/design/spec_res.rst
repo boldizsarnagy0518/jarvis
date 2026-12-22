@@ -250,7 +250,7 @@ Resource Mutex Design Specifications
 
       type ResourceTreeNode =
         | { kind: 'empty'; label: string }
-        | { kind: 'resource'; name: string; description: string; holder: ResourceHold | null; queue: ResourceWaiter[] }
+        | { kind: 'resource'; name: string; description: string; holder: ResourceHold | null; queue: ResourceWaiter[]; cycle?: WaitEdge[] }
         | { kind: 'holder'; resource: string; actor: string; reason?: string; acquiredAt: string }
         | { kind: 'waiter'; resource: string; actor: string; reason?: string; queuedAt: string; position: number };
 
@@ -268,6 +268,17 @@ Resource Mutex Design Specifications
      ``acquiredAt``, ``contextValue = 'jarvisResourceHolder'``) followed by
      ``waiter`` nodes (``label = `#${position} ${actor}```, ``description``
      with optional reason + ``queuedAt``, ``contextValue = 'jarvisResourceWaiter'``).
+
+   * On each root refresh, build directed waiter-to-holder edges labelled
+     with resource names from the same list snapshot. Keep qualified Actor
+     addresses distinct. An Actor queued for several resources can go on with
+     any of them (pool protocol, ``REQ_RES_INSTRUCTIONS``), so repeatedly drop
+     each waiting Actor that waits on at least one holder that is not blocked
+     itself. For each held resource, search breadth first from the holder to
+     any waiter on that resource along the remaining edges. A return path
+     closes a cycle. Show a warning icon, prefix the existing description with
+     "Potential deadlock" and include the closed chain in the tooltip. An Actor
+     can release or cancel, so the warning never triggers automatic recovery.
 
    **Manifest contributions (``packages/core/package.json``) & wiring (``extension.ts``):**
 
@@ -289,7 +300,7 @@ Resource Mutex Design Specifications
      * ``jarvis.removeResourceWaiter`` (title ``"Remove from Queue"``, icon
        ``"$(trash)"``, ``view/item/context`` ``when: "viewItem == jarvisResourceWaiter"``,
        ``group: "inline@1"``): calls
-       ``store.removeFromQueue(node.resource, node.actor, 'User')`` and
+       ``store.removeFromQueue('User', node.resource, node.actor)`` and
        refreshes the Resources tree.
    * A ``FileSystemWatcher`` on ``.jarvis/resources.yaml`` triggers
      ``resourceTreeProvider.reload()`` on create, change, and delete.

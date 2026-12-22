@@ -234,3 +234,10 @@ Resource Mutex Requirements
    * AC-5: Both commands SHALL be hidden from ``commandPalette``
      (``when: "false"``), and the tree SHALL refresh automatically on tool
      mutations, User actions, and ``.jarvis/resources.yaml`` file changes.
+   * AC-6: A held resource SHALL show a potential deadlock warning and a
+     concrete wait chain when its holder waits directly or indirectly on a
+     queued Actor through held resources. An Actor queued for several resources
+     SHALL count as blocked only while the holders of all of them are blocked.
+     All existing actions SHALL stay available. Detection SHALL change no
+     ownership or queue and SHALL clear the warning on the next refresh after
+     the cycle breaks.

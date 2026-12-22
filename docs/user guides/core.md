@@ -135,6 +135,8 @@ Jarvis Core provides a deterministic resource mutex for exclusive named resource
 
 These five resource tools are not exposed through MCP.
 
+**Potential deadlock** in Resources means Actors are waiting on one another in a circle. Hover over the warning to inspect a chain such as `A → [browser] → B → [database] → A`. Here A is waiting for the browser held by B, and B is waiting for the database held by A. An Actor queued for several interchangeable resources counts as blocked only while all their holders are blocked. Check whether an Actor can still finish before intervening with **Force Release** or **Remove from Queue**. Jarvis leaves ownership and queues unchanged and clears the warning when the cycle breaks.
+
 ## Language model tools
 
 Extension tools retain package-prefixed chat references, such as `#jarvis_core_listModels`, `#jarvis_core_createActor`, and `#jarvis_core_listJobs`. They are separate from the Agent Host messaging and resource tools above. Installed packages add their own tools, for example `#jarvis_kanban_listKanbanItems`. These module tools reach an Actor chat only while it is open in a window running Jarvis.

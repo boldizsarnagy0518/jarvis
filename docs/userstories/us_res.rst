@@ -90,3 +90,5 @@ Resource Mutex User Stories
      ``Resource``.
    * AC-4: The User can remove any waiting Actor from a resource's queue
      directly from the view.
+   * AC-5: The User can see which resources participate in a circular wait
+     and inspect the Actors involved before intervening.

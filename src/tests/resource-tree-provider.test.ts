@@ -97,3 +97,87 @@ describe('SPEC_RES_VIEW: Resources sidebar tree', () => {
         expect(resources.properties['jarvis.resources.enabled']).toMatchObject({ type: 'boolean', default: true });
     });
 });
+
+describe('SPEC_RES_VIEW: potential deadlocks', () => {
+    it('marks only resources on a closed wait chain and clears warnings when a waiter leaves', () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-cycle-'));
+        try {
+            const statePath = path.join(root, 'resources.yaml');
+            const store = new ResourceStore({ statePath, logsDir: path.join(root, 'logs') });
+            const provider = new ResourceTreeProvider(store);
+            const items = () => provider.getChildren().map(node => provider.getTreeItem(node));
+            const warnings = () => items().filter(item => (item.iconPath as ThemeIcon).id === 'warning');
+            for (const [name, actor] of [['one', 'A'], ['two', 'B'], ['three', 'A@lab'], ['extra', 'A']]) {
+                store.create('User', name, name + ' description');
+                store.acquire(actor, name);
+            }
+            store.acquire('C', 'extra');
+            store.acquire('A', 'two');
+            store.acquire('B', 'three');
+            store.acquire('D', 'one');
+            expect(warnings()).toHaveLength(0);
+            store.acquire('A@lab', 'one');
+            const snapshot = fs.readFileSync(statePath, 'utf8');
+            const marked = warnings();
+            expect(marked.map(item => item.label)).toEqual(['one', 'three', 'two']);
+            expect(marked[0].contextValue).toBe('jarvisResourceHeld');
+            expect(marked[0].description).toContain('A (2 waiting)');
+            expect(marked[0].description).toContain('Potential deadlock');
+            expect(marked[0].tooltip).toContain('one description');
+            expect(marked[0].tooltip).toContain('A@lab → [one] → A → [two] → B → [three] → A@lab');
+            expect(fs.readFileSync(statePath, 'utf8')).toBe(snapshot);
+            expect(store.removeFromQueue('User', 'one', 'A@lab').status).toBe('dequeued');
+            expect(warnings()).toHaveLength(0);
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it('finds overlapping two-Actor cycles and ignores a tail waiting on a participant', () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-cycle-'));
+        try {
+            const store = new ResourceStore({ statePath: path.join(root, 'resources.yaml'), logsDir: path.join(root, 'logs') });
+            const provider = new ResourceTreeProvider(store);
+            for (const actor of ['A', 'B', 'C']) {
+                store.create('User', actor, actor);
+                store.acquire(actor, actor);
+            }
+            store.acquire('A', 'B');
+            store.acquire('B', 'A');
+            store.acquire('B', 'C');
+            store.acquire('C', 'B');
+            const warnings = () => provider.getChildren().map(node => provider.getTreeItem(node))
+                .filter(item => (item.iconPath as ThemeIcon).id === 'warning').map(item => item.label);
+            expect(warnings()).toEqual(['A', 'B', 'C']);
+            store.release('A', 'A');
+            expect(warnings()).toEqual(['B', 'C']);
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it('does not warn while an Actor queued for several resources can still get one from an unblocked holder', () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-cycle-'));
+        try {
+            const store = new ResourceStore({ statePath: path.join(root, 'resources.yaml'), logsDir: path.join(root, 'logs') });
+            const provider = new ResourceTreeProvider(store);
+            for (const [name, actor] of [['repo', 'A'], ['host-1', 'B'], ['host-2', 'C']]) {
+                store.create('User', name, name);
+                store.acquire(actor, name);
+            }
+            const warnings = () => provider.getChildren().map(node => provider.getTreeItem(node))
+                .filter(item => (item.iconPath as ThemeIcon).id === 'warning').map(item => item.label);
+            // Pool protocol: A queues for every host and goes on with the first one it gets.
+            store.acquire('A', 'host-1');
+            store.acquire('A', 'host-2');
+            store.acquire('B', 'repo');
+            expect(warnings()).toEqual([]);
+            store.acquire('C', 'repo');
+            expect(warnings()).toEqual(['host-1', 'host-2', 'repo']);
+            store.removeFromQueue('User', 'repo', 'C');
+            expect(warnings()).toEqual([]);
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
+});
