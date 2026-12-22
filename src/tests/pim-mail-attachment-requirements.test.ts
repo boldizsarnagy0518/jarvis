@@ -71,7 +71,8 @@ describe('REQ_PIM_MAILATTACHMENT AC-4: the target directory boundary', () => {
         fs.mkdirSync(workspace);
         const directory = path.join(workspace, '..cache');
         const result = await call(registryWith(writing('a.txt')), { directory }, workspace) as { attachment: SavedAttachment };
-        expect(result.attachment.path).toBe(path.join(fs.realpathSync(directory), 'a.txt'));
+        // .native, like the tool itself: only that expands an 8.3 short temp path on Windows.
+        expect(result.attachment.path).toBe(path.join(fs.realpathSync.native(directory), 'a.txt'));
     });
 
     it('rejects a mistyped parameter before any provider call', async () => {

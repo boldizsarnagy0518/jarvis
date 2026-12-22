@@ -79,8 +79,10 @@ describe('SPEC_PIM_MAILATTACHMENT: saveAttachment of runMailTool', () => {
         const directory = path.join(workspace, 'new', 'deep');
         const save = vi.fn(writing('report.pdf', 'abc', { contentType: 'application/pdf' }));
         const result = await runMailTool(registryWith(save), { action: 'saveAttachment', ref, attachmentId: '2', directory }, { workspaceFolders: [workspace] });
-        expect(save.mock.calls[0].slice(0, 2)).toEqual([ref, { attachmentId: '2', directory: fs.realpathSync(directory), maxBytes: 25 * 1024 * 1024 }]);
-        expect(result).toEqual({ attachment: { path: path.join(fs.realpathSync(directory), 'report.pdf'), fileName: 'report.pdf', size: 3, contentType: 'application/pdf' } });
+        // .native, like the tool itself: only that expands an 8.3 short temp path on Windows.
+        const real = fs.realpathSync.native(directory);
+        expect(save.mock.calls[0].slice(0, 2)).toEqual([ref, { attachmentId: '2', directory: real, maxBytes: 25 * 1024 * 1024 }]);
+        expect(result).toEqual({ attachment: { path: path.join(real, 'report.pdf'), fileName: 'report.pdf', size: 3, contentType: 'application/pdf' } });
     });
 
     it('saves into a new temp folder when no directory is given', async () => {

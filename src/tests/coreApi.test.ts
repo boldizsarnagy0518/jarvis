@@ -302,7 +302,8 @@ describe('SPEC_ENG_API AC-8: JarvisEngine.sendMessage', () => {
                 fs.appendFileSync(config, bareLine);
                 expect(git('-C', main, 'config', '--type=bool', '--get', 'core.bare')).toBe('false');
                 const { engine } = makeEngine();
-                expect(engine.resolveWorkspaceRoot(worktree)).toBe(path.normalize(main));
+                // Git records the long real path; os.tmpdir() can be an 8.3 short path on Windows.
+                expect(engine.resolveWorkspaceRoot(worktree)).toBe(fs.realpathSync.native(main));
             } finally {
                 fs.rmSync(base, { recursive: true, force: true });
             }
@@ -381,7 +382,8 @@ describe('SPEC_ENG_API AC-8: JarvisEngine.sendMessage', () => {
                 git('config', '--file', config, '--add', 'core.bare', 'false');
                 expect(git('-C', main, 'rev-parse', '--is-bare-repository')).toBe('false');
                 const { engine } = makeEngine();
-                expect(engine.resolveWorkspaceRoot(worktree)).toBe(path.normalize(main));
+                // Git records the long real path; os.tmpdir() can be an 8.3 short path on Windows.
+                expect(engine.resolveWorkspaceRoot(worktree)).toBe(fs.realpathSync.native(main));
             } finally {
                 fs.rmSync(base, { recursive: true, force: true });
             }
