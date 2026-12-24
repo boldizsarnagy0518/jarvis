@@ -86,6 +86,11 @@
           "name": "Actors"
         },
         {
+          "id": "jarvisActorTokenUsage",
+          "name": "Token Usage",
+          "when": "jarvis.actorTokenUsage.visible"
+        },
+        {
           "id": "jarvisMessages",
           "name": "Messages",
           "when": "config.jarvis.messages.enabled == true"
@@ -115,6 +120,8 @@
       { "command": "jarvis.openActorSession", "title": "Open" },
       { "command": "jarvis.resetActorSession", "title": "Delete Chat Session..." },
       { "command": "jarvis.newActor", "title": "Jarvis: New Actor", "icon": "$(add)" },
+      { "command": "jarvis.showActorTokenUsage", "title": "Jarvis: Show Actor Token Usage", "icon": "$(graph)" },
+      { "command": "jarvis.refreshActorTokenUsage", "title": "Refresh Token Usage", "icon": "$(refresh)" },
       { "command": "jarvis.checkForUpdates", "title": "Jarvis: Check for Updates" },
       { "command": "jarvis.showReleaseNotes", "title": "Jarvis: Show Release Notes" },
       { "command": "jarvis.rescan", "title": "Jarvis: Rescan", "icon": "$(refresh)" },
@@ -159,6 +166,7 @@
         { "command": "jarvis.sortActorsPriorityAlpha", "when": "false" },
         { "command": "jarvis.sortActorsPriorityRecent", "when": "false" },
         { "command": "jarvis.sortActorsAlphabetical", "when": "false" },
+        { "command": "jarvis.refreshActorTokenUsage", "when": "false" },
         { "command": "jarvis.forceReleaseResource", "when": "false" },
         { "command": "jarvis.removeResourceWaiter", "when": "false" },
         { "command": "jarvis.revealInExplorer", "when": "false" },
@@ -181,6 +189,8 @@
         { "command": "jarvis.sortActorsPriorityAlpha", "when": "view == jarvisActors && jarvis.actors.sortMode != 'priority-alpha' && jarvis.actors.sortMode != 'priority-recent'", "group": "navigation@3" },
         { "command": "jarvis.sortActorsPriorityRecent", "when": "view == jarvisActors && jarvis.actors.sortMode == 'priority-alpha'", "group": "navigation@3" },
         { "command": "jarvis.sortActorsAlphabetical", "when": "view == jarvisActors && jarvis.actors.sortMode == 'priority-recent'", "group": "navigation@3" },
+        { "command": "jarvis.showActorTokenUsage", "when": "view == jarvisActors", "group": "navigation@4" },
+        { "command": "jarvis.refreshActorTokenUsage", "when": "view == jarvisActorTokenUsage", "group": "navigation@1" },
         { "command": "jarvis.refreshHeartbeat", "when": "view == jarvisHeartbeat", "group": "navigation@1" },
         { "command": "jarvis.filterMessagesPendingOn", "when": "view == jarvisMessages && !jarvis.messages.filterPending", "group": "navigation@1" },
         { "command": "jarvis.filterMessagesPendingOff", "when": "view == jarvisMessages && jarvis.messages.filterPending", "group": "navigation@1" }

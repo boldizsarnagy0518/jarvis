@@ -34,6 +34,7 @@ import { ActorScanner, ActorEntry, ambiguousActorMessage } from './engine/actors
 import { actorWorkingFolder } from './engine/actors/actorWorktree';
 import { ActorActivity } from './engine/actors/actorActivity';
 import { ActorTreeProvider, ActorNode, actorSortMode, type ActorSortMode } from './engine/actors/actorTreeProvider';
+import { registerActorTokenUsage } from './engine/actors/actorTokenUsageView';
 import { actorNameProblem, actorSummaryProblem, existingActorFolder, writeActorFiles } from './engine/actors/actorCreation';
 import { ensureActorAgent, setActorAgentLogger } from './engine/actors/actorAgent';
 import { createActorHandler } from './engine/actors/actorRuntime';
@@ -550,6 +551,8 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         actorsView.title = `${firstFolder.name} Actors`;
     }
     context.subscriptions.push(actorsView, actorTreeProvider);
+    context.subscriptions.push(registerActorTokenUsage(async () =>
+        ahpClient?.isConnected() ? ahpClient.readActorTokenUsage() : undefined));
     const resourcesView = resourceProvider
         ? vscode.window.createTreeView('jarvisResources', { treeDataProvider: resourceProvider, showCollapseAll: true })
         : undefined;

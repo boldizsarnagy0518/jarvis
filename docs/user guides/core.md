@@ -44,6 +44,22 @@ By default, Actors in the ACTORS view are sorted alphabetically (root Actors fir
 2. **Priority + Alphabetical** (`Sort: Priority + Alphabetical — Click for Priority + Last Active`): priority-first ordering—Error, Waiting, Working, recording or other add-on marks, add-on indicators (with higher-priority indicators such as [Jarvis PIM](pim.md) follow-up flags ahead of unread mail), and then Idle—with alphabetical order on ties.
 3. **Priority + Last Active** (`Sort: Priority + Last Active — Click for Alphabetical`): the same priority tiers, breaking ties by most recent session activity descending (and alphabetically when timestamps are equal or absent).
 
+### Compare Actor token usage
+
+Select the graph icon in **ACTORS** or run **Jarvis: Show Actor Token Usage** from the Command Palette.
+The **TOKEN USAGE** view shows input and output tokens for each Actor’s current default chat.
+Choose **Refresh Token Usage** to replace the snapshot. No chats are opened or restored.
+
+For example, **Partial · 120 in · 30 out · 2/3 turns** means that two of three finished turns
+reported totals. Hover over the row for details. Partial results can also mean that older
+history was outside the snapshot. **Unavailable** means the host supplied no usable totals.
+A measured zero appears as **0**.
+
+The view uses the most recently modified unarchived session matching the Actor and its working
+folder. It keeps worktree addresses separate and skips the running turn. Counts depend on optional
+Agent Host metadata and can include subagent calls. Each chat can span different work and time
+periods, so use the figures for comparison rather than billing or task accounting.
+
 ### Actor Context and recent files
 
 Expanding an Actor in the ACTORS view shows its `Agent` node (when its agent file exists), its `Context` node (renamed from `Files`, listing the Actor's context folder), and—when enabled—a `Touched` node (collapsed by default) plus up to 5 of the most recent active per-day `YYYY-MM-DD` nodes directly under the Actor (today expanded, older days collapsed). When more than 5 active days exist within `jarvis.actors.recentFilesDays`, all earlier days are grouped newest-first inside a single collapsed `Older` node showing the count of older days; 5 or fewer active days show no `Older` node.

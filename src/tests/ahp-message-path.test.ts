@@ -31,7 +31,7 @@ interface FakeSession {
     activeClient?: { clientId: string; tools: { name: string }[] };
     config?: { values?: Record<string, unknown> };
     queuedMessages: { id: string; kind: string; message: { text: string } }[];
-    turns?: { message: { text: string } }[];
+    turns?: { message: { text: string }; id?: string; state?: string; usage?: unknown }[];
     activeTurn?: { message: { text: string } };
 }
 
@@ -292,6 +292,29 @@ describe('SPEC_COM_BINDING: working folders', () => {
 });
 
 describe('SPEC_COM_BINDING: finding the chat of an Actor (REQ_COM_CHATNAME AC-2, AC-3)', () => {
+    it('reads the newest unarchived default chat for usage over AHP without starting or restoring chats', async () => {
+        const host = await new RichHost().start();
+        const { client } = await connected(host);
+        host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z', 'copilotcli:/old');
+        const current = host.addSession('Developer', WORKSPACE, '2026-10-28T11:00:00Z', 'copilotcli:/current');
+        host.addSession('Developer', WORKSPACE, '2026-10-28T12:00:00Z', 'copilotcli:/archived').status = 97;
+        host.addSession('Developer', WORKSPACE + '-other', '2026-10-28T13:00:00Z', 'copilotcli:/other');
+        const turn = { id: 'one', state: 'complete', message: { text: 'not included' },
+            usage: { _meta: { turnTokenTotals: [{ model: 'A', inputTokens: 10, outputTokens: 0, cachedTokens: 3 }] } } };
+        current.turns = [turn];
+        current.activeTurn = { message: { text: 'unfinished' } };
+        const report = await client.readActorTokenUsage();
+        expect(report).toEqual([
+            { actor: 'Developer', status: 'ok', usage: { finished: 1, measured: 1, tokens: { input: 10, output: 0 }, hasOlderTurns: false } },
+            { actor: 'Architect', status: 'no-chat' },
+        ]);
+        expect(await client.readActorTokenUsage()).toEqual(report);
+        expect((await client.readActorChatHistory('Developer', WORKSPACE))?.turns).toEqual([turn, current.activeTurn]);
+        expect(host.createParams).toHaveLength(0);
+        expect(host.ofType('session/isArchivedChanged')).toHaveLength(0);
+        expect(host.ofType('chat/turnStarted')).toHaveLength(0);
+    });
+
     it('emits direct and queued external User turns but excludes positively owned Jarvis and automation turns', async () => {
         const prompts: import('../../packages/core/src/engine/ahp/messagePath').UserPromptEvent[] = [];
         let recoveredBatchIds = ['message.json'];

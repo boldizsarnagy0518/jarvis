@@ -13,6 +13,7 @@ import {
     type AhpLog, type HostLink, type SessionSummary,
 } from './protocol';
 import type { JarvisAutomationTarget } from './automations';
+import { summarizeChatUsage, type ActorUsage } from './tokenUsage';
 
 export interface ToolCallContext {
     /** Address of the session of the calling chat, taken from the envelope of the tool call, never from the tool input. */
@@ -205,9 +206,10 @@ export class MessagePath {
     // ---- finding chats (SPEC_COM_BINDING) ----
 
     /** The sessions of the Agent Host that have the working folder; all sessions when no folder is given. */
-    async listActorChatSessions(workingFolder?: string): Promise<ActorChatSummary[]> {
+    async listActorChatSessions(workingFolder?: string, requireComplete = false): Promise<ActorChatSummary[]> {
         const link = this.need();
-        const { sessions } = await listAllSessions(link);
+        const { sessions, cutOff } = await listAllSessions(link);
+        if (requireComplete && cutOff) { throw new Error('Incomplete Agent Host session list'); }
         if (!this.sessionKeysLogged && sessions[0]) {
             this.sessionKeysLogged = true;
             this.log('debug', `session summary fields: ${Object.keys(sessions[0]).join(', ')}`);
@@ -217,22 +219,68 @@ export class MessagePath {
             .map((s: SessionSummary) => ({ session: s.resource as string, title: s.title ?? '', modifiedAt: modifiedTime(s), folders: s.workingDirectories ?? [], archived: ((s.status ?? 0) & ARCHIVED) !== 0 }));
     }
 
+    private currentSession(sessions: ActorChatSummary[], name: string, workingFolder?: string): string | undefined {
+        const folder = workingFolder === undefined ? undefined : folderKey(workingFolder);
+        return sessions.filter(s => s.title === name && !s.archived
+            && (folder === undefined || s.folders.some(f => folderKey(f) === folder)))
+            .sort((a, b) => b.modifiedAt - a.modifiedAt)[0]?.session;
+    }
+
+    private async defaultChatSnapshot(session: string) {
+        const chat = (await this.snapshot(session)).defaultChat;
+        if (typeof chat !== 'string' || !chat) { return; }
+        return { chat, state: await this.snapshot(chat) };
+    }
+
     async readActorChatHistory(actorName: string, workingFolder: string): Promise<{ chat: string; turns: unknown[] } | undefined> {
         try {
-            const match = (await this.listActorChatSessions(workingFolder))
-                .filter(session => session.title === actorName && !session.archived)
-                .sort((a, b) => b.modifiedAt - a.modifiedAt)[0];
-            if (!match) { return undefined; }
-            const sessionState = await this.snapshot(match.session);
-            const chat = sessionState.defaultChat as string | undefined;
-            if (!chat) { return undefined; }
-            const chatState = await this.snapshot(chat);
+            const session = this.currentSession(await this.listActorChatSessions(workingFolder), actorName);
+            const snapshot = session && await this.defaultChatSnapshot(session);
+            if (!snapshot) { return undefined; }
+            const { chat, state: chatState } = snapshot;
             const turns = Array.isArray(chatState.turns) ? [...chatState.turns] : [];
             if (chatState.activeTurn && typeof chatState.activeTurn === 'object') { turns.push(chatState.activeTurn); }
             return { chat, turns };
         } catch {
             return undefined;
         }
+    }
+
+    /** SPEC_ACTOR_TOKENUSAGE. List once, then read one chat at a time without waking archived Actors. */
+    async readActorTokenUsage(): Promise<ActorUsage[]> {
+        const actors = this.options.actors();
+        if (!actors.length) { return []; }
+        const link = this.need();
+        const sessions = await this.listActorChatSessions(undefined, true);
+        const addressCounts = new Map<string, number>();
+        for (const { address } of actors) {
+            if (address) { addressCounts.set(address, (addressCounts.get(address) ?? 0) + 1); }
+        }
+        const rows: ActorUsage[] = [];
+        for (const { name, address, workingFolder } of actors) {
+            if (!address || addressCounts.get(address) !== 1) {
+                rows.push({ actor: name, status: 'ambiguous' });
+                continue;
+            }
+            const session = this.currentSession(sessions, name, workingFolder);
+            if (!session) {
+                rows.push({ actor: address, status: 'no-chat' });
+                continue;
+            }
+            if (link !== this.link) { throw new Error('Agent Host connection changed'); }
+            try {
+                const state = (await this.defaultChatSnapshot(session))?.state;
+                if (state && Array.isArray(state.turns)) {
+                    const usage = summarizeChatUsage(state.turns, !!state.turnsNextCursor);
+                    if (usage) {
+                        rows.push({ actor: address, status: 'ok', usage });
+                        continue;
+                    }
+                }
+            } catch { /* An inaccessible chat must not hide the other Actors. */ }
+            rows.push({ actor: address, status: 'unavailable' });
+        }
+        return rows;
     }
 
     onToolCallComplete(listener: (chat: string) => void): () => void {

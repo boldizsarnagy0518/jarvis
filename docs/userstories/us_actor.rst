@@ -419,6 +419,23 @@ Actor User Stories
      inline open buttons.
 
 
+.. story:: Compare token usage across Actors
+   :id: US_ACTOR_TOKENUSAGE
+   :status: implemented
+   :tracked_by: MOD_ACTOR
+   :priority: optional
+   :links: US_ACTOR_TREE
+
+   **As a** Jarvis User,
+   **I want** to compare the input and output tokens of their current chats
+   **so that** I can see where tokens are going without opening each chat.
+
+   **Acceptance Criteria:**
+
+   * AC-1: One action shows a snapshot with separate rows for worktree Actors.
+   * AC-2: I can distinguish partial results and unavailable data from zero.
+   * AC-3: Refreshing replaces the snapshot without disturbing conversations.
+
 .. story:: Actor Recent Files in ACTORS Tree
    :id: US_ACTOR_RECENTFILES
    :status: implemented

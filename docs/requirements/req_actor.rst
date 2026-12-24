@@ -840,6 +840,25 @@ Actor Requirements
      ``jarvis.rescan``); a dedicated file-system watcher is not required.
 
 
+.. req:: Actor chat token usage
+   :id: REQ_ACTOR_TOKENUSAGE
+   :status: implemented
+   :priority: optional
+   :implements: US_ACTOR_TOKENUSAGE
+   :links: REQ_ACTOR_TREE; REQ_ACTOR_ADDRESS; REQ_COM_CLIENT
+
+   **Acceptance Criteria:**
+
+   * AC-1: The ACTORS toolbar and Command Palette SHALL offer an on-demand
+     comparison of input and output tokens for the current default chat of
+     each Actor. Each worktree address SHALL have a separate row.
+   * AC-2: Count each distinct finished turn once. Show measured and retained
+     turn counts. Mark incomplete sums as partial and preserve measured zeros.
+     Report missing measurements, absent chats and connection failures explicitly.
+   * AC-3: Refresh SHALL replace the previous results. Reading usage SHALL
+     neither open, create, restore nor send to a chat. No Actor roles, task
+     files, persistent usage store or workspace-wide totals are required.
+
 .. req:: Actor Recent Files Nodes
    :id: REQ_ACTOR_RECENTFILES
    :status: implemented

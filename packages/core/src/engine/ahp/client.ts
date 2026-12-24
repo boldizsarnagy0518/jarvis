@@ -122,6 +122,10 @@ export class AhpClient {
         return this.needPath().readActorChatHistory(actorName, workingFolder);
     }
 
+    async readActorTokenUsage() {
+        return this.needPath().readActorTokenUsage();
+    }
+
     onToolCallComplete(listener: (chat: string) => void): () => void {
         if (!this.path) { return () => undefined; }
         return this.path.onToolCallComplete(listener);

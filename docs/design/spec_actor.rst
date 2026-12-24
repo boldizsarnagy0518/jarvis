@@ -592,6 +592,27 @@ Actor Design Specifications
      nothing.
 
 
+.. spec:: Actor token usage snapshot
+   :id: SPEC_ACTOR_TOKENUSAGE
+   :status: implemented
+   :details: REQ_ACTOR_TOKENUSAGE
+   :links: SPEC_ACTOR_TREE; SPEC_COM_CLIENTMODULE; SPEC_COM_BINDING
+
+   * The command ``jarvis.showActorTokenUsage`` reveals the native
+     ``jarvisActorTokenUsage`` tree. It and the refresh action share one
+     in-flight read. The tree keeps only the latest per-Actor summary.
+   * ``MessagePath.readActorTokenUsage`` lists sessions once per refresh.
+     The lookup shared with recent files matches Actor name and working
+     folder and chooses the newest non-archived match. Read one default
+     chat at a time through the existing serialized snapshot path. Reject
+     incomplete session listings and isolate individual chat failures.
+   * ``engine/ahp/tokenUsage.ts`` sums the inclusive per-model rows in
+     ``usage._meta.turnTokenTotals`` of retained complete, cancelled and
+     errored turns. Exclude active turns, direct subtotals and last-call
+     counts. Conflicting duplicates and malformed totals count as unmeasured.
+     A history cursor signals incomplete coverage even if all returned
+     turns have counts. The reader does not inspect prompts or responses.
+
 .. spec:: Actor Recent Files Tree
    :id: SPEC_ACTOR_RECENTFILES
    :status: implemented
