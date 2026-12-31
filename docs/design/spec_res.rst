@@ -99,7 +99,7 @@ Resource Mutex Design Specifications
         ``Force Release``.
 
    **Release before announcement:** After committing and auditing either
-   release, call ``onRevoke`` with the previous Actor and published UUID
+   release, call ``onRevoke`` with the resource, previous hold and release mode
    before draining promotions. Fall back to the pending UUID if the inbox
    append succeeded but persisting the marker change failed. The adapter
    in ``resourceWakeUps.ts`` claims and removes matching inbox entries
@@ -111,6 +111,20 @@ Resource Mutex Design Specifications
    inbox or concurrent handoff can leave a wake-up in flight. A withdrawal
    error is logged and the next promotion proceeds. The wake-up asks the
    recipient to check current ownership with ``jarvis_listResources``.
+
+   **Displaced holder:** Only Force Release can send a separate ``Resource``
+   notice. Direct acquisitions and legacy holds without IDs are treated as
+   known. An announced, batched or archived copy is evidence of potential
+   delivery, even if a retry is still in the inbox. A published grant absent
+   from the inbox may have been consumed with logging off. If only a pending
+   marker or an unannounced grant remains and there is no evidence of delivery,
+   stay silent. There is no read receipt.
+
+   Include the acquisition time and resource name in the notice, without a
+   grant ID. Ask the Actor to stop relying on the old hold, check for a newer
+   one and acquire again if needed. This is a best-effort inbox operation.
+   The command surfaces ``revocationError`` separately from the durable
+   promotion outbox. Sending a notice cannot interrupt running work.
 
    **Operation logging:**
 

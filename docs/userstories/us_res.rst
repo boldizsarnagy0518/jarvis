@@ -92,3 +92,6 @@ Resource Mutex User Stories
      ``Resource``.
    * AC-4: The User can remove any waiting Actor from a resource's queue
      directly from the view.
+   * AC-5: After Force Release, a former holder that may be working learns
+     that it must obtain a new grant before resuming. Withdrawing an unseen
+     grant alone does not wake the Actor.

@@ -54,6 +54,7 @@ export interface ResourceMutation {
     message?: string;
     wakeUpsDelivered?: number;
     wakeUpError?: string;
+    revocationError?: string;
 }
 
 export interface ResourcePromotion {
@@ -76,7 +77,7 @@ interface ResourceStoreOptions {
     log?: (line: string) => void;
     now?: () => Date;
     onPromote?: (promotion: ResourcePromotion) => void;
-    onRevoke?: (actor: string, wakeUpId: string) => void;
+    onRevoke?: (resource: string, previous: ResourceHold, forced: boolean) => void;
     replaceState?: (source: string, target: string) => void;
 }
 
@@ -177,7 +178,7 @@ export class ResourceStore {
             if (promoted) { promoted.pendingWakeUpId = randomUUID(); }
             this.writeState(state);
             this.record(actor, name, 'release', 'released', { promoted: promoted?.actor });
-            this.withdrawWakeUp(previous);
+            this.revokeHold(name, previous, false);
             const result: ResourceMutation = {
                 status: 'released',
                 resource: name,
@@ -255,11 +256,12 @@ export class ResourceStore {
         if (promoted) { promoted.pendingWakeUpId = randomUUID(); }
         this.writeState(state);
         this.record(actor, name, 'forceRelease', 'released', { promoted: promoted?.actor });
-        this.withdrawWakeUp(previous);
+        const revocationError = this.revokeHold(name, previous, true);
         const result: ResourceMutation = {
             status: 'released',
             resource: name,
             actor,
+            ...(revocationError ? { revocationError } : {}),
             ...(promoted ? { nextHolder: promoted.actor, ...(promoted.reason ? { reason: promoted.reason } : {}) } : {}),
         };
         return this.finishResourceMutation(result, onPromote ?? this.onPromote);
@@ -413,16 +415,16 @@ export class ResourceStore {
         }
     }
 
-    private withdrawWakeUp(previous: ResourceHold): void {
-        // Publication can have succeeded even if replacing the pending marker failed.
-        const id = previous.publishedWakeUpId ?? previous.pendingWakeUpId;
-        if (!id || !this.onRevoke) { return; }
+    private revokeHold(resource: string, previous: ResourceHold, forced: boolean): string | undefined {
         try {
-            this.onRevoke(previous.actor, id);
+            this.onRevoke?.(resource, previous, forced);
         } catch (err) {
             // The release already committed. Never block the next holder's wake-up.
-            this.log(`[RES] cannot withdraw wake-up ${id}: ${err instanceof Error ? err.message : err}`);
+            const message = err instanceof Error ? err.message : String(err);
+            this.log(`[RES] revocation for ${resource} (${previous.actor}) failed: ${message}`);
+            return message;
         }
+        return undefined;
     }
 
     private drainPendingWakeups(

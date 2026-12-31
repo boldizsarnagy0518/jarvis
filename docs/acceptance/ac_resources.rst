@@ -73,6 +73,12 @@ NOT RUN, not PASS.
       **Then** the third Actor holds the resource and receives its wake-up.
       ``TestTarget`` receives only the unrelated message.
 
+   10. **When** the third Actor has received the grant and the User clicks
+       **Force Release** again with no one waiting
+       **Then** the resource is free. The third Actor receives one notice
+       identifying the ended hold and asking it to re-acquire before resuming
+       unless it already holds a newer grant. No notice goes to ``TestTarget``.
+
 .. ac:: The Resource Mutex surfaces and instructions follow the resources feature toggle across reload
    :id: AC_RES_FEATURE_TOGGLE_JOURNEY
    :status: approved

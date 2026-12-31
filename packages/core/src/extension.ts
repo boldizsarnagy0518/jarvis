@@ -1121,6 +1121,9 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
             if (node?.kind !== 'resource') { return; }
             try {
                 const result = resourceStore!.forceRelease('User', node.name);
+                if (result.revocationError) {
+                    void vscode.window.showWarningMessage(`Released "${node.name}", but the previous holder's inbox could not be updated: ${result.revocationError}`);
+                }
                 if (result.wakeUpsDelivered) { messageProvider.reload(); }
             } catch (err) {
                 void vscode.window.showWarningMessage(`Jarvis: Could not force-release "${node.name}": ${err instanceof Error ? err.message : err}`);

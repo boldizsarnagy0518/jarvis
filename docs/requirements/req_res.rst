@@ -103,6 +103,13 @@ Resource Mutex Requirements
      ID. It SHALL preserve unrelated messages, host batches and the archive.
      A failed state write SHALL leave the previous wake-up intact. An inbox
      failure during withdrawal SHALL be logged without blocking promotion.
+   * AC-4: Force Release SHALL queue a separate notice to a previous holder
+     that acquired directly or whose promotion may have reached the Agent
+     Host. The notice SHALL identify the ended hold, require reacquisition
+     before further use, and preserve a newer grant. Voluntary release and
+     withdrawal of a solely unannounced grant SHALL remain silent. Failure
+     to update the old inbox SHALL warn the User without undoing release
+     or preventing the next promotion.
 
 
 .. req:: Resource State Persistence And Operation Logging

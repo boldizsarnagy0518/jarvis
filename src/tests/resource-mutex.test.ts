@@ -93,12 +93,74 @@ describe('REQ_RES_WAKEUP: release before inbox delivery', () => {
         expect(inbox[0].resourceWakeUpId).not.toBe(first);
     });
 
+    it('notifies a direct holder on Force Release, even without a waiter, only once', () => {
+        const s = open();
+        s.create('User', 'browser', 'Shared browser');
+        s.acquire('A@Crew1', 'browser');
+        open().forceRelease('User', 'browser');
+        expect(s.forceRelease('User', 'browser').status).toBe('not_held');
+        const inbox = readQueue(messages());
+        expect(inbox).toMatchObject([{ destination: 'A@Crew1', sender: 'Resource' }]);
+        expect(inbox[0].resourceWakeUpId).toBeUndefined();
+        expect(inbox[0].text).toContain('Force Release');
+        expect(inbox[0].text).toContain('"browser"');
+        expect(inbox[0].text).toContain('jarvis_acquireResource');
+        expect(inbox[0].text).toContain('newer grant');
+        expect(s.list('User')[0].holder).toBeNull();
+    });
+
+    it.each([true, false])('warns a previous recipient without changing the archive (logging=%s)', archive => {
+        const s = promote();
+        popMessage(messages(), 'B', archive);
+        const original = readArchive(messages());
+        expect(open().forceRelease('User', 'browser')).toMatchObject({ nextHolder: 'C' });
+        expect(readQueue(messages()).filter(m => m.destination === 'B')).toMatchObject([
+            { text: expect.stringContaining('Force Release') },
+        ]);
+        expect(readQueue(messages()).filter(m => m.destination === 'C')).toMatchObject([
+            { resourceWakeUpId: expect.any(String) },
+        ]);
+        expect(readArchive(messages())).toEqual(original);
+        expect(s.list('User')[0].holder?.actor).toBe('C');
+    });
+
+    it('withdraws a retry but still warns a holder who already received the original grant', () => {
+        const s = promote();
+        const grant = popMessage(messages(), 'B').message!;
+        appendMessage(messages(), 'B', 'Resource', grant.text, undefined, grant.resourceWakeUpId);
+        s.forceRelease('User', 'browser');
+        expect(readQueue(messages()).filter(m => m.destination === 'B')).toMatchObject([
+            { text: expect.stringContaining('Force Release') },
+        ]);
+        expect(readArchive(messages())).toMatchObject([{ resourceWakeUpId: grant.resourceWakeUpId }]);
+    });
+
+    it('stays silent when a pending promotion never reached the inbox', () => {
+        const s = open();
+        s.create('User', 'browser', 'Shared browser');
+        s.acquire('A', 'browser');
+        s.acquire('B', 'browser');
+        s.release('A', 'browser', () => { throw new Error('inbox unavailable'); });
+        open().forceRelease('User', 'browser');
+        expect(readQueue(messages())).toEqual([]);
+    });
+
+    it('does not send a displacement notice for a voluntary release', () => {
+        const s = promote();
+        popMessage(messages(), 'B');
+        s.release('B', 'browser');
+        expect(readQueue(messages())).toMatchObject([{ destination: 'C' }]);
+    });
+
     it('leaves a batch already handed to the Agent Host available for reconciliation', () => {
         const s = promote();
         const id = readQueue(messages())[0].id;
         markNotified(messages(), [id], 'jarvis:queued');
         s.forceRelease('User', 'browser');
         expect(readQueue(messages())).toContainEqual(expect.objectContaining({ id, batchId: 'jarvis:queued' }));
+        expect(readQueue(messages()).filter(m => m.destination === 'B' && m.id !== id)).toMatchObject([
+            { text: expect.stringContaining('Force Release') },
+        ]);
     });
 
     it('does not withdraw a valid grant when committing Force Release fails', () => {
@@ -139,7 +201,9 @@ describe('REQ_RES_WAKEUP: release before inbox delivery', () => {
             statePath, logsDir, log: line => logs.push(line), ...createResourceWakeUps(messages, () => undefined),
             onRevoke: () => { throw new Error('inbox unavailable'); },
         });
-        expect(s.forceRelease('User', 'browser')).toMatchObject({ nextHolder: 'C', wakeUpsDelivered: 1 });
+        expect(s.forceRelease('User', 'browser')).toMatchObject({
+            status: 'released', nextHolder: 'C', wakeUpsDelivered: 1, revocationError: 'inbox unavailable',
+        });
         expect(logs.some(line => line.includes('inbox unavailable'))).toBe(true);
     });
 });
